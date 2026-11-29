@@ -8,7 +8,8 @@ import { Row } from './row';
 import { isActive } from './status';
 import { styles } from './styles';
 
-const POLL_MS = 3000;
+// Safety net only: file changes push updates right away (see live.ts).
+const POLL_MS = 30_000;
 
 interface SubagentRowProps {
   subagent: Subagent;

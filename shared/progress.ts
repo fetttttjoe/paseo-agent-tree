@@ -14,6 +14,8 @@ const segmentSchema = z.object({
   state: z.enum(SegmentState),
   /** For a running step: time spent against its estimate, 0 to 0.9 (only "done" completes it). */
   progress: z.number(),
+  /** A running step past 150% of its estimate: possibly stuck or looping. */
+  overrun: z.boolean(),
 });
 
 export type Segment = z.infer<typeof segmentSchema>;

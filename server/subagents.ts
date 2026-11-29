@@ -11,7 +11,7 @@ enum FsError {
 
 const META_SUFFIX = '.meta.json';
 const paseoHome = () => process.env['PASEO_HOME'] ?? join(homedir(), '.paseo');
-const claudeHome = () => process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir(), '.claude');
+export const claudeHome = () => process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir(), '.claude');
 
 // shortcut: reads Paseo's and Claude Code's on-disk formats (no public API exposes the Claude
 // session id or Task subagents), update the schemas if either app changes its storage.

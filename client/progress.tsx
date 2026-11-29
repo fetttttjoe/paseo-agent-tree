@@ -11,7 +11,8 @@ import {
 import { progressStyles } from './progress-styles';
 import { styles } from './styles';
 
-const POLL_MS = 30_000;
+// Safety net only: plan changes push updates right away (see live.ts); this also ages the timers.
+const POLL_MS = 120_000;
 
 /** "~45m", "~2h", "~2.5h": rough on purpose, estimates are not precise. */
 export function formatLeft(minutes: number): string {
@@ -23,7 +24,8 @@ function describe(summary: ProgressSummary): string {
   const percent = Math.round(summary.done * 100);
   const state = summary.attention ? ', needs attention' : '';
   const running = summary.segments.find((segment) => segment.state === SegmentState.Running);
-  const step = running ? `, about ${String(Math.round(running.progress * 100))}% through` : '';
+  const through = running ? `, about ${String(Math.round(running.progress * 100))}% through` : '';
+  const step = running?.overrun === true ? `${through}, overrunning its estimate` : through;
   return `Step ${String(summary.step)} of ${String(summary.steps)}${step}, ${String(percent)}% done overall, about ${formatLeft(summary.minutesLeft)} left${state}`;
 }
 
@@ -71,7 +73,8 @@ function SegmentBar({ segment, theme, attention }: Readonly<SegmentProps>) {
   const { colors } = theme;
   const flex = { flex: segment.share };
   if (segment.state === SegmentState.Running) {
-    const tint = { backgroundColor: attention ? colors.statusWarning : colors.accent };
+    const warn = attention || segment.overrun;
+    const tint = { backgroundColor: warn ? colors.statusWarning : colors.accent };
     return (
       <View style={[progressStyles.segment, flex]}>
         <View style={[tint, progressStyles.running, { flex: segment.progress }]} />
@@ -90,6 +93,7 @@ function SegmentBar({ segment, theme, attention }: Readonly<SegmentProps>) {
 /**
  * The plan as a segmented line, like the Progress panel: one segment per step, as wide as its
  * estimate. Done is solid, the running step lighter and filling with time spent, the rest dim.
+ * A running step turns amber when it is blocked on you or far past its estimate.
  */
 export function ProgressBar({
   summary,

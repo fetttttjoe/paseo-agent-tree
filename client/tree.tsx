@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useProjects, useSettings, type PluginSidebarViewProps } from '@getpaseo/plugin/client';
 import { collapsedWorkspaces } from '../shared/preferences';
 import { dropdownStyles } from './dropdown-styles';
+import { useLiveUpdates } from './live';
 import { MenuContext, type OpenMenu } from './menu-context';
 import { shareNavigation } from './navigation';
 import { PinnedSection } from './pinned';
@@ -50,6 +51,7 @@ export function AgentTree(view: Readonly<PluginSidebarViewProps>) {
   const projects = useProjects({ orderBy: 'displayName' });
   const { collapsed, toggle } = useCollapsed();
   const menu = useOpenMenu();
+  useLiveUpdates();
   const { navigation } = view;
   useEffect(() => shareNavigation(navigation), [navigation]);
   return (

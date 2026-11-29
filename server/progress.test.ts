@@ -19,9 +19,9 @@ test('done share and time left come from the estimates; the running step counts 
     done: 0.2,
     // Skipped T04 is left out; T02 has spent 120 of its 180 minutes.
     segments: [
-      { share: 0.2, state: SegmentState.Done, progress: 0 },
-      { share: 0.6, state: SegmentState.Running, progress: 120 / 180 },
-      { share: 0.2, state: SegmentState.Open, progress: 0 },
+      { share: 0.2, state: SegmentState.Done, progress: 0, overrun: false },
+      { share: 0.6, state: SegmentState.Running, progress: 120 / 180, overrun: false },
+      { share: 0.2, state: SegmentState.Open, progress: 0, overrun: false },
     ],
     minutesLeft: 120,
     step: 2,
@@ -40,7 +40,8 @@ test('an overrunning step keeps a little time left; open questions flag attentio
   expect(summarize(raw, NOW)).toMatchObject({
     minutesLeft: 3,
     attention: true,
-    segments: [{ share: 1, state: SegmentState.Running, progress: 0.9 }],
+    // 120 minutes into a 30-minute step: well past 150%.
+    segments: [{ share: 1, state: SegmentState.Running, progress: 0.9, overrun: true }],
   });
 });
 

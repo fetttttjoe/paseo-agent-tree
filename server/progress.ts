@@ -44,6 +44,9 @@ const CLOSES: ReadonlySet<EventType> = new Set([
 /** Time spent credits a running step up to this share of its estimate; only "done" completes it. */
 const MAX_CREDIT = 0.9;
 
+/** A running step past this multiple of its estimate is flagged as overrunning. */
+const OVERRUN = 1.5;
+
 // shortcut: reads the Progress plugin's own event log (v1, ~/.local/state/paseo-progress); it has no
 // public API for other plugins. Events this summary ignores (activity, deliverables, ticker) fail the
 // schema and are skipped; update if Progress changes its format.
@@ -64,6 +67,9 @@ interface Ticket {
   workingSince: number | null;
 }
 
+/** Where the Progress plugin keeps one folder per worktree. */
+export const progressHome = () => join(homedir(), '.local', 'state', 'paseo-progress');
+
 /** Progress keys a worktree by its git root: `<name>-<first 8 hex of sha1(real path)>`. */
 async function stateFolder(directory: string): Promise<string> {
   let root = resolve(directory);
@@ -71,7 +77,7 @@ async function stateFolder(directory: string): Promise<string> {
   if (!existsSync(join(root, '.git'))) root = resolve(directory);
   const real = await realpath(root);
   const hash = createHash('sha1').update(real).digest('hex').slice(0, 8);
-  return join(homedir(), '.local', 'state', 'paseo-progress', `${basename(real)}-${hash}`);
+  return join(progressHome(), `${basename(real)}-${hash}`);
 }
 
 function parseEvents(raw: string): ProgressEvent[] {
@@ -138,11 +144,14 @@ export function summarize(raw: string, now: number): ProgressSummary | null {
   return { ...totals(counted, state.open.size > 0, now), agentId: events[start]?.by ?? null };
 }
 
+/** Minutes a running step has been running; 0 otherwise. */
+function spent(ticket: Ticket, now: number): number {
+  return ticket.workingSince === null ? 0 : Math.max(0, (now - ticket.workingSince) / 60_000);
+}
+
 /** Minutes of a running step's estimate already covered by time spent, capped at MAX_CREDIT. */
 function credit(ticket: Ticket, now: number): number {
-  if (ticket.workingSince === null) return 0;
-  const spent = (now - ticket.workingSince) / 60_000;
-  return Math.min(ticket.estimate * MAX_CREDIT, Math.max(0, spent));
+  return Math.min(ticket.estimate * MAX_CREDIT, spent(ticket, now));
 }
 
 const segmentState: Record<Status, SegmentState> = {
@@ -173,6 +182,7 @@ function totals(
       share: share(ticket),
       state: segmentState[ticket.status],
       progress: ticket.estimate === 0 ? 0 : credit(ticket, now) / ticket.estimate,
+      overrun: ticket.estimate > 0 && spent(ticket, now) > ticket.estimate * OVERRUN,
     })),
     minutesLeft: Math.round(sum(open, (ticket) => ticket.estimate - credit(ticket, now))),
     step: Math.min(done.length + 1, counted.length),
