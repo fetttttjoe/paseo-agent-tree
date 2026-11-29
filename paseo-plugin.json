@@ -1,0 +1,8 @@
+{
+  "id": "agent-tree",
+  "name": "Agent tree",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.18.0"
+  }
+}
