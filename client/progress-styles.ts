@@ -16,4 +16,6 @@ export const progressStyles = StyleSheet.create({
   // The running step reads lighter than finished work, its unfilled part lighter still.
   running: { opacity: 0.6 },
   runningRest: { opacity: 0.25 },
+  // Not started: visible on the sidebar background and on a selected row alike.
+  open: { opacity: 0.3 },
 });

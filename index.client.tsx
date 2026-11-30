@@ -1,4 +1,5 @@
 import type { PluginClientContext, PluginSidebarViewProps } from '@getpaseo/plugin/client';
+import { openNextWaiting } from './client/navigation';
 import { followNeedsYou } from './client/needs-you-pill';
 import { ScreenId, ScreenOpener } from './client/opener';
 import { SubagentScreen } from './client/transcript';
@@ -15,6 +16,14 @@ export default function contribute(client: PluginClientContext) {
   }
   const cleanups = [
     followNeedsYou(client),
+    client.addCommandCenterItem({
+      id: 'next-needs-you',
+      title: 'Go to next agent that needs you',
+      icon: 'BellRing',
+      keywords: ['waiting', 'permission', 'blocked', 'attention', 'approve'],
+      context: 'global',
+      onSelect: openNextWaiting,
+    }),
     client.addScreen({
       id: ScreenId.Subagent,
       title: (params) => params['title'] ?? 'Subagent',

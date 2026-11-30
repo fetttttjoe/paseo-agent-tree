@@ -28,6 +28,7 @@ export const styles = StyleSheet.create({
   grow: { flex: 1 },
   title: { fontSize: 14, lineHeight: 20 },
   label: { fontSize: 13, lineHeight: 18 },
+  note: { fontSize: 12, lineHeight: 16 },
   badge: { fontSize: 12 },
   more: { fontSize: 13, lineHeight: 18, paddingLeft: DOT + GAP },
   heading: { fontSize: 14, lineHeight: 20 },

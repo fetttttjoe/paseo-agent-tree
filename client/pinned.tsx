@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { Text, View } from 'react-native';
 import { useWorkspaces, type PluginSidebarViewProps } from '@getpaseo/plugin/client';
+import { FilterContext } from './filter';
 import { LIFTED, MenuContext } from './menu-context';
 import { styles } from './styles';
 import { WorkspaceNode } from './workspace';
@@ -14,8 +15,9 @@ interface PinnedProps {
 /** Pinned workspaces from every project, hoisted to the top like Paseo's own sidebar. */
 export function PinnedSection({ view, collapsed, onToggle }: Readonly<PinnedProps>) {
   const menu = useContext(MenuContext);
+  const filter = useContext(FilterContext);
   const pinned = useWorkspaces({
-    where: (item) => item.pinnedAt !== null,
+    where: (item) => item.pinnedAt !== null && (filter === null || filter.matches(item)),
     // Most recently pinned first.
     orderBy: (a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? ''),
   });

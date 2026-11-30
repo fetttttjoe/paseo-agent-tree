@@ -1,15 +1,33 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
-import { useProjects, useSettings, type PluginSidebarViewProps } from '@getpaseo/plugin/client';
+import {
+  useAgents,
+  useProjects,
+  useSettings,
+  type PluginSidebarViewProps,
+} from '@getpaseo/plugin/client';
 import { collapsedWorkspaces } from '../shared/preferences';
 import { dropdownStyles } from './dropdown-styles';
+import { FilterBar, FilterContext, useFilter } from './filter';
 import { useLiveUpdates } from './live';
 import { MenuContext, type OpenMenu } from './menu-context';
-import { shareNavigation } from './navigation';
+import { shareNavigation, shareWaiting } from './navigation';
+import { needsYou } from './status';
 import { PinnedSection } from './pinned';
 import { ProjectNode } from './project';
 import { styles } from './styles';
 import { onOutsidePress } from './web';
+
+/** Feeds the "next agent that needs you" command with the current waiting list. */
+function useShareWaiting(openAgentKey: string | null): void {
+  const waiting = useAgents({
+    where: (item) => needsYou(item) && item.ref.key !== openAgentKey,
+    orderBy: ['lastActivityAt', 'asc'],
+  });
+  useEffect(() => {
+    shareWaiting(waiting);
+  }, [waiting]);
+}
 
 /** Collapsed project and workspace keys, saved per device so they survive app restarts. */
 function useCollapsed() {
@@ -54,31 +72,37 @@ export function AgentTree(view: Readonly<PluginSidebarViewProps>) {
   useLiveUpdates();
   const { navigation } = view;
   useEffect(() => shareNavigation(navigation), [navigation]);
+  useShareWaiting(view.active.agent?.key ?? null);
+  const [query, setQuery] = useState('');
+  const filter = useFilter(query);
   return (
-    <MenuContext.Provider value={menu}>
-      {/* Extra room at the bottom so a menu under the last row is not cut off. */}
-      <ScrollView
-        contentContainerStyle={[styles.list, menu.key !== null && dropdownStyles.menuRoom]}
-      >
-        {menu.key !== null && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close menu"
-            onPress={menu.close}
-            style={[StyleSheet.absoluteFill, dropdownStyles.backdrop]}
-          />
-        )}
-        <PinnedSection view={view} collapsed={collapsed} onToggle={toggle} />
-        {projects.map((reference) => (
-          <ProjectNode
-            key={reference.key}
-            reference={reference}
-            view={view}
-            collapsed={collapsed}
-            onToggle={toggle}
-          />
-        ))}
-      </ScrollView>
-    </MenuContext.Provider>
+    <FilterContext.Provider value={filter}>
+      <MenuContext.Provider value={menu}>
+        {/* Extra room at the bottom so a menu under the last row is not cut off. */}
+        <ScrollView
+          contentContainerStyle={[styles.list, menu.key !== null && dropdownStyles.menuRoom]}
+        >
+          {menu.key !== null && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close menu"
+              onPress={menu.close}
+              style={[StyleSheet.absoluteFill, dropdownStyles.backdrop]}
+            />
+          )}
+          <FilterBar query={query} theme={view.theme} onChange={setQuery} />
+          <PinnedSection view={view} collapsed={collapsed} onToggle={toggle} />
+          {projects.map((reference) => (
+            <ProjectNode
+              key={reference.key}
+              reference={reference}
+              view={view}
+              collapsed={collapsed}
+              onToggle={toggle}
+            />
+          ))}
+        </ScrollView>
+      </MenuContext.Provider>
+    </FilterContext.Provider>
   );
 }

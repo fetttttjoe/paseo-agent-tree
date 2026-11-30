@@ -30,6 +30,8 @@ export const progressSummarySchema = z.object({
   steps: z.number(),
   /** Something blocked, stuck or an open question. */
   attention: z.boolean(),
+  /** What the agent says it is doing right now, if it keeps that line. */
+  ticker: z.string().nullable(),
   /** The Paseo agent that started the plan, so only its workspace shows it. */
   agentId: z.string().nullable(),
 });

@@ -9,10 +9,13 @@ import {
   type WorkspaceRef,
 } from '@getpaseo/plugin/client';
 import { AgentBranch, useAgentChildren, useRootAgents } from './agents';
+import { useSubagents } from './subagents';
+import { batchBar, planBar, type BarModel } from './bar-model';
 import { ProgressBar, ProgressLabel, useProgress } from './progress';
 import { IconButton, Row } from './row';
 import { workspaceDotColor } from './status';
 import { contextMenuProps, MENU_TEST_ID } from './web';
+import { FilterContext } from './filter';
 import { floatingMenus, LIFTED, MenuContext } from './menu-context';
 import { WorkspaceDropdown } from './workspace-dropdown';
 import { WorkspaceMenu } from './workspace-menu';
@@ -31,6 +34,8 @@ interface HeaderProps extends WorkspaceProps {
   indicator: WorkspaceIndicator;
   childCount: number;
   directory: string;
+  /** Fallback bar from the agent's subagent batch when there is no Progress plan. */
+  batch: BarModel | null;
 }
 
 type Colors = PluginSidebarViewProps['theme']['colors'];
@@ -89,35 +94,69 @@ function useRowMenu(key: string) {
   return { menu, floating: floatingMenus && menu.key === key, dialogOpen, setDialogOpen, showMenu };
 }
 
-function WorkspaceTitle(
-  props: Readonly<{ title: string; indicator: WorkspaceIndicator; colors: Colors }>,
-) {
-  const dot = { backgroundColor: workspaceDotColor(props.indicator, props.colors) };
+interface TitleProps {
+  title: string;
+  indicator: WorkspaceIndicator;
+  colors: Colors;
+  /** What the agent is doing right now; shown for the open workspace only. */
+  note: string | null;
+}
+
+function WorkspaceTitle({ title, indicator, colors, note }: Readonly<TitleProps>) {
+  const dot = { backgroundColor: workspaceDotColor(indicator, colors) };
   return (
     <>
       <View style={[styles.dot, dot]} />
-      <Text
-        numberOfLines={1}
-        style={[styles.title, styles.grow, { color: props.colors.foreground }]}
-      >
-        {props.title}
-      </Text>
+      <View style={styles.grow}>
+        <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]}>
+          {title}
+        </Text>
+        {note !== null && (
+          <Text numberOfLines={1} style={[styles.note, { color: colors.foregroundMuted }]}>
+            {note}
+          </Text>
+        )}
+      </View>
     </>
   );
 }
 
-function WorkspaceHeader({ reference, view, collapsed, onToggle, ...info }: Readonly<HeaderProps>) {
-  const { navigation, active, theme } = view;
-  const { colors } = theme;
-  const { menu, floating, dialogOpen, setDialogOpen, showMenu } = useRowMenu(reference.key);
+/** Pressing the row opens the workspace; the chevron folds it. */
+function useHeaderPress(
+  reference: WorkspaceRef,
+  navigation: PluginSidebarViewProps['navigation'],
+  onToggle: (key: string) => void,
+) {
   const open = useCallback(() => {
     navigation.openWorkspace(reference);
   }, [navigation, reference]);
   const toggle = useCallback(() => {
     onToggle(reference.key);
   }, [onToggle, reference.key]);
+  return { open, toggle };
+}
+
+/** A Progress plan wins over the subagent batch; the "doing right now" note shows when open. */
+function useRowProgress(
+  directory: string,
+  reference: WorkspaceRef,
+  batch: BarModel | null,
+  selected: boolean,
+) {
+  const progress = useProgress(directory, reference);
+  return {
+    bar: progress ? planBar(progress) : batch,
+    note: selected ? (progress?.ticker ?? null) : null,
+  };
+}
+
+function WorkspaceHeader({ reference, view, collapsed, onToggle, ...info }: Readonly<HeaderProps>) {
+  const { navigation, active, theme } = view;
+  const { colors } = theme;
+  const { menu, floating, dialogOpen, setDialogOpen, showMenu } = useRowMenu(reference.key);
+  const { open, toggle } = useHeaderPress(reference, navigation, onToggle);
   const selected = active.workspace?.key === reference.key;
-  const progress = useProgress(info.directory, reference);
+  const { bar, note } = useRowProgress(info.directory, reference, info.batch, selected);
   return (
     <View style={floating && LIFTED}>
       <Row
@@ -130,8 +169,8 @@ function WorkspaceHeader({ reference, view, collapsed, onToggle, ...info }: Read
         {...contextMenuProps(showMenu)}
         style={styles.workspaceRow}
       >
-        <WorkspaceTitle title={info.title} indicator={info.indicator} colors={colors} />
-        {progress && <ProgressLabel summary={progress} theme={theme} />}
+        <WorkspaceTitle title={info.title} indicator={info.indicator} colors={colors} note={note} />
+        {bar && <ProgressLabel bar={bar} theme={theme} />}
         <RowActions
           title={info.title}
           theme={theme}
@@ -149,7 +188,7 @@ function WorkspaceHeader({ reference, view, collapsed, onToggle, ...info }: Read
             onOpenChange={setDialogOpen}
           />
         )}
-        {progress && <ProgressBar summary={progress} theme={theme} />}
+        {bar && <ProgressBar bar={bar} theme={theme} />}
       </Row>
       {floating && <WorkspaceDropdown reference={reference} theme={theme} onClose={menu.close} />}
     </View>
@@ -163,9 +202,11 @@ function useChildWorkspaces({
   collapsedKeys,
   onToggle,
 }: Readonly<WorkspaceProps>) {
+  const filter = useContext(FilterContext);
   const children = useWorkspaces({
-    // Pinned children live in the Pinned section instead.
-    where: (item) => item.parentWorkspace?.key === reference.key && item.pinnedAt === null,
+    // Pinned children live in the Pinned section; while filtering, matches are listed flat.
+    where: (item) =>
+      filter === null && item.parentWorkspace?.key === reference.key && item.pinnedAt === null,
     orderBy: 'createdAt',
   });
   const nodes = children.map((child) => (
@@ -181,7 +222,7 @@ function useChildWorkspaces({
   return { keys: children.map((child) => child.key), nodes };
 }
 
-function Shell(props: Readonly<WorkspaceProps & { nodes: ReactNode[] }>) {
+function Shell(props: Readonly<WorkspaceProps & { nodes: ReactNode[]; batch: BarModel | null }>) {
   const { reference, view, collapsed } = props;
   const workspace = useWorkspace(reference);
   const menu = useContext(MenuContext);
@@ -209,7 +250,8 @@ function SoloWorkspace(props: Readonly<WorkspaceProps & { agent: AgentRef }>) {
   const { agent, reference, view } = props;
   const agentProps = { reference: agent, workspace: reference, view };
   const { nodes } = useAgentChildren(agentProps, view.active.workspace?.key === reference.key);
-  return <Shell {...props} nodes={nodes} />;
+  const { batch, working } = useSubagents(agent, false);
+  return <Shell {...props} nodes={nodes} batch={working ? batchBar(batch) : null} />;
 }
 
 export function WorkspaceNode(props: Readonly<WorkspaceProps>) {
@@ -220,5 +262,5 @@ export function WorkspaceNode(props: Readonly<WorkspaceProps>) {
   const nodes = roots.map((agent) => (
     <AgentBranch key={agent.key} reference={agent} workspace={reference} view={view} />
   ));
-  return <Shell {...props} nodes={nodes} />;
+  return <Shell {...props} nodes={nodes} batch={null} />;
 }

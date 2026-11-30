@@ -7,7 +7,11 @@ underneath, so a swarm of agents stays readable at a glance.
   workspaces nest under the workspace that created them. Pinned workspaces sit in a Pinned section.
 - Claude Code Task subagents under the agent that ran them. Clicking one opens its conversation.
 - A segmented progress line on workspaces whose agent keeps a plan in the Progress plugin: one
-  segment per step, sized by its estimate, with the time left.
+  segment per step, sized by its estimate, with the time left. A step far past its estimate turns
+  amber. The open workspace also shows the agent's "doing right now" line.
+- A filter field at the top that narrows the tree to workspaces whose name, or an agent's name,
+  matches.
+- A Command Center item, "Go to next agent that needs you", that opens the agent waiting longest.
 - A "need you" pill beside Tasks and Subagents in every chat, listing other agents waiting on a
   permission, a question or a failure, with Allow and Deny for plain tool requests.
 - A right-click menu per workspace: rename, pin, copy path or branch, open in the file manager,

@@ -58,5 +58,18 @@ export function useSubagents(reference: AgentRef, includeDone: boolean) {
   const running = all.filter((item) => !item.finished);
   const cutoff = useClearedSubagents().clearedAt(reference.key);
   const done = all.filter((item) => item.finished && item.startedAt > cutoff);
-  return { visible: includeDone ? [...running, ...done] : running, doneCount: done.length };
+  // The batch ignores "clear finished": it is the work since your last message, cleared or not.
+  const batchStart = query.data?.batchStart ?? null;
+  const batch =
+    batchStart === null
+      ? []
+      : all
+          .filter((item) => item.startedAt >= batchStart)
+          .sort((a, b) => a.startedAt - b.startedAt);
+  return {
+    visible: includeDone ? [...running, ...done] : running,
+    doneCount: done.length,
+    batch,
+    working: isActive(status) || running.length > 0,
+  };
 }

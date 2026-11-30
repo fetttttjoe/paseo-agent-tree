@@ -27,6 +27,8 @@ enum EventType {
   QuestionAsk = 'question.ask',
   QuestionAnswer = 'question.answer',
   QuestionRemove = 'question.remove',
+  TickerSet = 'ticker.set',
+  TickerClear = 'ticker.clear',
 }
 
 const TICKET_EVENTS: ReadonlySet<EventType> = new Set([
@@ -55,6 +57,7 @@ const eventSchema = z.object({
   by: z.string().optional(),
   type: z.enum(EventType),
   id: z.string().optional(),
+  text: z.string().optional(),
   estimateMin: z.number().optional(),
   status: z.enum(Status).optional(),
 });
@@ -133,6 +136,15 @@ function replay(run: readonly ProgressEvent[]) {
   return { tickets, open };
 }
 
+/** The run's latest "doing right now" line, or null when cleared or never set. */
+function lastTicker(run: readonly ProgressEvent[]): string | null {
+  const event = run.findLast(
+    (item) => item.type === EventType.TickerSet || item.type === EventType.TickerClear,
+  );
+  const text = event?.type === EventType.TickerSet ? (event.text?.trim() ?? '') : '';
+  return text === '' ? null : text;
+}
+
 /** Replays the current run; null when there is none or it finished. */
 export function summarize(raw: string, now: number): ProgressSummary | null {
   const events = parseEvents(raw);
@@ -141,7 +153,12 @@ export function summarize(raw: string, now: number): ProgressSummary | null {
   if (state === null) return null;
   const counted = [...state.tickets.values()].filter((ticket) => ticket.status !== Status.Skipped);
   if (counted.length === 0) return null;
-  return { ...totals(counted, state.open.size > 0, now), agentId: events[start]?.by ?? null };
+  const run = events.slice(start);
+  return {
+    ...totals(counted, state.open.size > 0, now),
+    ticker: lastTicker(run),
+    agentId: events[start]?.by ?? null,
+  };
 }
 
 /** Minutes a running step has been running; 0 otherwise. */
@@ -170,7 +187,7 @@ function totals(
   counted: Ticket[],
   openItems: boolean,
   now: number,
-): Omit<ProgressSummary, 'agentId'> {
+): Omit<ProgressSummary, 'agentId' | 'ticker'> {
   const total = sum(counted, (ticket) => ticket.estimate);
   const done = counted.filter((ticket) => ticket.status === Status.Done);
   const open = counted.filter((ticket) => ticket.status !== Status.Done);

@@ -18,6 +18,7 @@ export const claudeHome = () => process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir
 const agentRecordSchema = z.object({
   cwd: z.string(),
   persistence: z.object({ sessionId: z.string() }).nullish(),
+  lastUserMessageAt: z.string().nullish(),
 });
 const metaSchema = z.object({
   description: z.string().default(''),
@@ -44,7 +45,13 @@ function projectDirName(cwd: string): string {
   return cwd.replace(/[^a-zA-Z0-9]/g, '-');
 }
 
-export async function findSubagentDir(agentId: string): Promise<string | null> {
+interface AgentSession {
+  dir: string;
+  /** When the user last wrote to the agent: subagents started since then form the current batch. */
+  batchStart: number | null;
+}
+
+async function findAgentSession(agentId: string): Promise<AgentSession | null> {
   const root = join(paseoHome(), 'agents');
   const groups = (await orNull(readdir(root))) ?? [];
   const records = await Promise.all(
@@ -55,7 +62,15 @@ export async function findSubagentDir(agentId: string): Promise<string | null> {
   const record = agentRecordSchema.parse(JSON.parse(raw));
   if (!record.persistence) return null;
   const project = projectDirName(record.cwd);
-  return join(claudeHome(), 'projects', project, record.persistence.sessionId, 'subagents');
+  const lastMessage = record.lastUserMessageAt ? Date.parse(record.lastUserMessageAt) : NaN;
+  return {
+    dir: join(claudeHome(), 'projects', project, record.persistence.sessionId, 'subagents'),
+    batchStart: Number.isNaN(lastMessage) ? null : lastMessage,
+  };
+}
+
+export async function findSubagentDir(agentId: string): Promise<string | null> {
+  return (await findAgentSession(agentId))?.dir ?? null;
 }
 
 export async function readSubagent(dir: string, file: string): Promise<Subagent | null> {
@@ -70,10 +85,11 @@ export async function readSubagent(dir: string, file: string): Promise<Subagent 
 }
 
 export async function listSubagents({ agentId }: RpcInput<typeof listSubagentsRpc>) {
-  const dir = await findSubagentDir(agentId);
+  const session = await findAgentSession(agentId);
+  const dir = session?.dir ?? null;
   const files = dir === null ? [] : ((await orNull(readdir(dir))) ?? []);
   const metas = files.filter((file) => file.endsWith(META_SUFFIX));
   const all = await Promise.all(metas.map((file) => readSubagent(dir ?? '', file)));
   const subagents = all.filter((item) => item !== null).sort((a, b) => b.startedAt - a.startedAt);
-  return { subagents };
+  return { subagents, batchStart: session?.batchStart ?? null };
 }

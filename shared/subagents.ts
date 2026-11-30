@@ -25,7 +25,11 @@ export type TranscriptEntry = z.infer<typeof entrySchema>;
 export const listSubagentsRpc = defineRpc({
   name: 'subagents.list',
   input: z.object({ agentId: z.string() }),
-  output: z.object({ subagents: z.array(subagentSchema) }),
+  output: z.object({
+    subagents: z.array(subagentSchema),
+    /** When the user last wrote to the agent (ms); later subagents are the current batch. */
+    batchStart: z.number().nullable(),
+  }),
 });
 
 /** One subagent's conversation; the id format keeps reads inside its session folder. */

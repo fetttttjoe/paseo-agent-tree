@@ -9,6 +9,7 @@ import {
   type ProjectRef,
   type WorkspaceRef,
 } from '@getpaseo/plugin/client';
+import { FilterContext } from './filter';
 import { LIFTED, MenuContext } from './menu-context';
 import { IconButton, Row } from './row';
 import { isBusy } from './status';
@@ -30,14 +31,16 @@ function recency(item: PluginWorkspaceSnapshot): string {
 
 /** Unpinned top-level workspaces: the latest few plus every busy or open one; the rest behind "more". */
 function useVisibleWorkspaces(project: ProjectRef, active: WorkspaceRef | null) {
+  const filter = useContext(FilterContext);
   const inProject = (item: PluginWorkspaceSnapshot) => item.project.key === project.key;
   const keys = new Set(useWorkspaces({ where: inProject }).map((ref) => ref.key));
-  // Worker workspaces nest under the workspace whose agent created them.
+  // Worker workspaces nest under the workspace whose agent created them; a filter lists every
+  // match flat instead.
+  const topLevel = (item: PluginWorkspaceSnapshot) =>
+    item.pinnedAt === null &&
+    !(item.parentWorkspace !== null && keys.has(item.parentWorkspace.key));
   const all = useWorkspaces({
-    where: (item) =>
-      inProject(item) &&
-      item.pinnedAt === null &&
-      !(item.parentWorkspace !== null && keys.has(item.parentWorkspace.key)),
+    where: (item) => inProject(item) && (filter ? filter.matches(item) : topLevel(item)),
     orderBy: (a, b) => recency(b).localeCompare(recency(a)),
   });
   const important = new Set(
@@ -45,10 +48,12 @@ function useVisibleWorkspaces(project: ProjectRef, active: WorkspaceRef | null) 
       where: (item) => inProject(item) && isBusy(item.indicator),
     }).map((ref) => ref.key),
   );
-  const visible = all.filter(
-    (ref, index) => index < RECENT_LIMIT || important.has(ref.key) || ref.key === active?.key,
-  );
-  return { all, visible, total: keys.size };
+  const visible = filter
+    ? all
+    : all.filter(
+        (ref, index) => index < RECENT_LIMIT || important.has(ref.key) || ref.key === active?.key,
+      );
+  return { all, visible, total: filter ? all.length : keys.size };
 }
 
 function ProjectHeading(props: Readonly<ProjectProps & { title: string; folded: boolean }>) {
